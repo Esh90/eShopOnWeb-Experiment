@@ -41,6 +41,29 @@ public class ExceptionMiddleware
                 Message = duplicationException.Message
             }.ToString());
         }
+        else if (exception is BillingProviderException billingException)
+        {
+            // Surface provider/business-rule failures as Bad Request (or the provider's own
+            // 4xx status when available) rather than a generic 500.
+            var status = billingException.StatusCode is >= 400 and < 500
+                ? billingException.StatusCode!.Value
+                : (int)HttpStatusCode.BadRequest;
+            context.Response.StatusCode = status;
+            await context.Response.WriteAsync(new ErrorDetails()
+            {
+                StatusCode = status,
+                Message = billingException.Message
+            }.ToString());
+        }
+        else if (exception is ArgumentException argumentException)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+            await context.Response.WriteAsync(new ErrorDetails()
+            {
+                StatusCode = context.Response.StatusCode,
+                Message = argumentException.Message
+            }.ToString());
+        }
         else
         {
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;

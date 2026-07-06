@@ -1,0 +1,159 @@
+@page
+@using Microsoft.eShopWeb.ApplicationCore.Entities.SubscriptionAggregate
+@model Microsoft.eShopWeb.Web.Pages.Subscriptions.MineModel
+@{
+    ViewData["Title"] = "My Subscriptions";
+    bool IsLive(Subscription s) => s.Status is SubscriptionStatus.Active or SubscriptionStatus.Trialing;
+    var live = Model.Subscriptions.Where(IsLive).ToList();
+    var onHold = Model.Subscriptions.Where(s => s.Status is SubscriptionStatus.OnHold or SubscriptionStatus.Paused).ToList();
+    var ended = Model.Subscriptions.Where(s => s.Status is SubscriptionStatus.Canceled or SubscriptionStatus.Expired).ToList();
+}
+
+<div class="container">
+    <h1>My Subscriptions</h1>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert alert-success">@Model.StatusMessage</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    <p><a asp-page="Plans" class="btn btn-outline-primary">Browse plans</a></p>
+
+    @if (Model.Preview != null)
+    {
+        var p = Model.Preview;
+        <div class="card border-primary" style="margin-bottom:20px;">
+            <div class="card-body">
+                <h4 class="card-title">Confirm plan change</h4>
+                <p>
+                    <strong>@p.CurrentPlanHandle</strong> &rarr; <strong>@p.TargetPlanHandle</strong>
+                    (@p.Timing)
+                </p>
+                @if (p.Timing == PlanChangeTiming.Immediate)
+                {
+                    <p>Prorated charge due now: <strong>@p.PaymentDueAmount.ToString("C")</strong> (credit applied: @p.CreditAmount.ToString("C")). New recurring price: @p.NewPlanPrice.ToString("C").</p>
+                }
+                else
+                {
+                    <p>New price <strong>@p.NewPlanPrice.ToString("C")</strong> effective @(p.EffectiveDate?.ToString("d") ?? "next renewal"). No proration.</p>
+                }
+                <form method="post" asp-page-handler="ChangePlan" style="display:inline;">
+                    <input type="hidden" name="subscriptionId" value="@p.SubscriptionId" />
+                    <input type="hidden" name="targetPlanHandle" value="@p.TargetPlanHandle" />
+                    <input type="hidden" name="timing" value="@p.Timing" />
+                    <input type="hidden" name="signature" value="@p.Signature" />
+                    <button type="submit" class="btn btn-primary">Confirm change</button>
+                </form>
+                <a asp-page="Mine" class="btn btn-link">Cancel</a>
+            </div>
+        </div>
+    }
+
+    @if (!live.Any() && !onHold.Any())
+    {
+        <p>You have no active subscription. <a asp-page="Plans">Subscribe to a plan</a>.</p>
+    }
+
+    @foreach (var sub in live.Concat(onHold))
+    {
+        <div class="card" style="margin-bottom:20px;">
+            <div class="card-body">
+                <h4 class="card-title">@sub.ProductName <small class="text-muted">(@sub.RawState)</small></h4>
+                <p>
+                    @sub.ProductPrice.ToString("C") / @sub.Interval &middot; subscription #@sub.Id
+                    @if (sub.CurrentPeriodEndsAt.HasValue)
+                    {
+                        <span>&middot; next billing @sub.CurrentPeriodEndsAt.Value.ToString("d")</span>
+                    }
+                </p>
+                @if (sub.CancelAtEndOfPeriod)
+                {
+                    <div class="alert alert-warning">Scheduled to cancel at period end (@(sub.DelayedCancelAt?.ToString("d"))).</div>
+                }
+                @if (!string.IsNullOrEmpty(sub.NextProductHandle))
+                {
+                    <div class="alert alert-info">Scheduled to change to <strong>@sub.NextProductHandle</strong> at next renewal.</div>
+                }
+
+                @if (IsLive(sub))
+                {
+                    <hr />
+                    <h5>Report usage (API Calls)</h5>
+                    <form method="post" asp-page-handler="RecordUsage" class="form-inline">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <input type="number" name="quantity" value="1" min="1" class="form-control" style="width:100px;" />
+                        <button type="submit" class="btn btn-secondary">Record usage</button>
+                    </form>
+
+                    <hr />
+                    <h5>Change plan</h5>
+                    <form method="post" asp-page-handler="Preview" class="form-inline">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <select name="targetPlanHandle" class="form-control">
+                            @foreach (var plan in Model.Plans.Where(pl => pl.Handle != sub.ProductHandle))
+                            {
+                                <option value="@plan.Handle">@plan.Name (@plan.Price.ToString("C"))</option>
+                            }
+                        </select>
+                        <select name="timing" class="form-control">
+                            <option value="Immediate">Now (prorated)</option>
+                            <option value="NextRenewal">At next renewal</option>
+                        </select>
+                        <button type="submit" class="btn btn-outline-primary">Preview change</button>
+                    </form>
+
+                    <hr />
+                    <form method="post" asp-page-handler="Pause" style="display:inline;">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <button type="submit" class="btn btn-warning">Pause</button>
+                    </form>
+                    <form method="post" asp-page-handler="Cancel" style="display:inline;">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <input type="hidden" name="cancelTiming" value="EndOfPeriod" />
+                        <button type="submit" class="btn btn-outline-danger">Cancel at period end</button>
+                    </form>
+                    <form method="post" asp-page-handler="Cancel" style="display:inline;">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <input type="hidden" name="cancelTiming" value="Immediate" />
+                        <button type="submit" class="btn btn-danger">Cancel now</button>
+                    </form>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Resume" style="display:inline;">
+                        <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                        <button type="submit" class="btn btn-success">Resume</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+
+    @if (ended.Any())
+    {
+        <h3>Past subscriptions</h3>
+        <table class="table table-sm">
+            <thead><tr><th>#</th><th>Plan</th><th>State</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var sub in ended)
+            {
+                <tr>
+                    <td>@sub.Id</td>
+                    <td>@sub.ProductName</td>
+                    <td>@sub.RawState</td>
+                    <td>
+                        <form method="post" asp-page-handler="Reactivate">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

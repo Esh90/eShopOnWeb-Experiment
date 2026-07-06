@@ -1,5 +1,18 @@
 [![Build Status](https://github.com/dotnet-architecture/eShopOnWeb/workflows/eShopOnWeb%20Build%20and%20Test/badge.svg)](https://github.com/dotnet-architecture/eShopOnWeb/actions)
 
+
+# CLAUDE USAGE DETAILS
+
+Session
+
+Total cost:            $28.86
+Total duration (API):  40m 47s
+Total duration (wall): 1h 1m 53s
+Total code changes:    3231 lines added, 80 lines removed
+Usage by model:
+    claude-haiku-4-5:  962 input, 20 output, 0 cache read, 0 cache write ($0.0011)
+     claude-opus-4-8:  13.1k input, 168.3k output, 41.5m cache read, 382.3k cache write ($28.85)
+
 # Microsoft eShopOnWeb ASP.NET Core Reference Application
 
 Sample ASP.NET Core reference application, powered by Microsoft, demonstrating a single-process (monolithic) application architecture and deployment model. If you're new to .NET development, read the [Getting Started for Beginners](https://github.com/dotnet-architecture/eShopOnWeb/wiki/Getting-Started-for-Beginners) guide.
